@@ -61,6 +61,14 @@ public final class AppSettings: @unchecked Sendable {
         set { _defaults.set(newValue, forKey: "built_in_hosts") }
     }
 
+    /// SXJ 裸连模式：启用 SXJ 的内置 hosts 表，并把域名前置回退接到 API / 图片 / 缩略图。
+    /// 默认关闭；开启后主请求失败会尝试用内置 IP 直连（见 EhDNS / EhDirectSession）。
+    @ObservationIgnored
+    public var sxjDirectMode: Bool {
+        get { _defaults.bool(forKey: "sxj_direct_mode") }
+        set { _defaults.set(newValue, forKey: "sxj_direct_mode") }
+    }
+
     // MARK: - 下载
     @ObservationIgnored
     public var multiThreadDownload: Int {
@@ -694,6 +702,7 @@ public final class AppSettings: @unchecked Sendable {
             "gallery_site": EhSite.eHentai.rawValue,
             "domain_fronting": false,   // iOS URLSession 域名前置不可靠，默认禁用
             "built_in_hosts": false,    // iOS URLSession 域名前置不可靠，默认禁用
+            "sxj_direct_mode": false,
             "multi_thread_download": 3,
             "preload_image": 5,
             "download_timeout": 60,

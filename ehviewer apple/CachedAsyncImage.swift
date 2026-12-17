@@ -10,6 +10,7 @@ import SwiftUI
 import ImageIO
 import EhAPI
 import EhSettings
+import EhDNS
 #if os(macOS)
 import AppKit
 #else
@@ -232,7 +233,13 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             do {
                 var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy)
                 request.setValue(referer, forHTTPHeaderField: "Referer")
-                let (data, response) = try await ImageSessionProvider.shared.data(for: request)
+                let dataAndResponse: (Data, URLResponse)
+                do {
+                    dataAndResponse = try await ImageSessionProvider.shared.data(for: request)
+                } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && EhDNS.shouldTryDirectFallback(urlError) {
+                    dataAndResponse = try await EhDirectSession.shared.data(for: request)
+                }
+                let (data, response) = dataAndResponse
 
                 // 验证 HTTP 状态码
                 if let httpResponse = response as? HTTPURLResponse,

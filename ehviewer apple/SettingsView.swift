@@ -489,6 +489,12 @@ struct SettingsView: View {
                 set: { AppSettings.shared.builtExHosts = $0 }
             ))
 
+            Toggle("SXJ 裸连模式", isOn: $vm.sxjDirectMode)
+            Text("使用 SXJ 的内置 hosts 表，并在主请求失败时尝试域名前置直连（覆盖 API、图片与缩略图）。"
+                 + "裸连设置，挂梯子时请关闭。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             // 自定义 Hosts (对齐 Android HostsActivity)
             NavigationLink("自定义 Hosts") {
                 HostsView()
@@ -1604,6 +1610,9 @@ class SettingsViewModel {
     var builtInHosts: Bool = false {
         didSet { AppSettings.shared.builtInHosts = builtInHosts }
     }
+    var sxjDirectMode: Bool = false {
+        didSet { AppSettings.shared.sxjDirectMode = sxjDirectMode }
+    }
     var preloadImage: Int = 5 {
         didSet { AppSettings.shared.preloadImage = preloadImage }
     }
@@ -1695,6 +1704,7 @@ class SettingsViewModel {
         domainFronting = AppSettings.shared.domainFronting
         dnsOverHttps = AppSettings.shared.dnsOverHttps
         builtInHosts = AppSettings.shared.builtInHosts
+        sxjDirectMode = AppSettings.shared.sxjDirectMode
         preloadImage = AppSettings.shared.preloadImage
         keepScreenOn = AppSettings.shared.keepScreenOn
         multiThread = AppSettings.shared.multiThreadDownload
@@ -2201,6 +2211,7 @@ class SettingsViewModel {
         domainFronting = AppSettings.shared.domainFronting
         dnsOverHttps = AppSettings.shared.dnsOverHttps
         builtInHosts = AppSettings.shared.builtInHosts
+        sxjDirectMode = AppSettings.shared.sxjDirectMode
         preloadImage = AppSettings.shared.preloadImage
         keepScreenOn = AppSettings.shared.keepScreenOn
         multiThread = AppSettings.shared.multiThreadDownload

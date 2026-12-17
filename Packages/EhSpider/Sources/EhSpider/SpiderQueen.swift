@@ -2,6 +2,7 @@ import Foundation
 import EhModels
 import EhSettings
 import EhParser
+import EhDNS
 
 // MARK: - SpiderQueen (对应 Android SpiderQueen.java)
 // 画廊图片加载引擎核心，使用 Swift Actor 保证线程安全
@@ -54,6 +55,9 @@ public actor SpiderQueen {
             let result = try await sharedSession.data(for: request)
             await EhRateLimiter.shared.releaseImageSlot()
             return result
+        } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && EhDNS.shouldTryDirectFallback(urlError) {
+            await EhRateLimiter.shared.releaseImageSlot()
+            return try await EhDirectSession.shared.data(for: request)
         } catch {
             await EhRateLimiter.shared.releaseImageSlot()
             throw error

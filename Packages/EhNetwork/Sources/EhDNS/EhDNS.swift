@@ -12,7 +12,7 @@ public final class EhDNS: @unchecked Sendable {
 
     /// 是否启用自定义 DNS — 从 AppSettings 读取，与设置界面联动
     public var isEnabled: Bool {
-        AppSettings.shared.builtInHosts || AppSettings.shared.domainFronting || AppSettings.shared.dnsOverHttps
+        AppSettings.shared.builtInHosts || AppSettings.shared.domainFronting || AppSettings.shared.dnsOverHttps || AppSettings.shared.sxjDirectMode
     }
 
     /// 内置 Hosts 映射 (对应 Android builtInHosts)
@@ -50,6 +50,33 @@ public final class EhDNS: @unchecked Sendable {
         // Repo / Raw
         "repo.e-hentai.org": ["94.100.28.57", "94.100.29.73"],
         "raw.githubusercontent.com": ["185.199.108.133", "185.199.109.133", "185.199.110.133", "185.199.111.133"],
+    ]
+
+    /// SXJ 裸连模式内置 Hosts 表（取自 EhViewer_CN_SXJ 的 EhHosts.java）
+    /// 仅在「SXJ 裸连模式」开启时使用，不受内置 Hosts / ExH Hosts 子开关影响。
+    private static let sxjHosts: [String: [String]] = [
+        "e-hentai.org": ["104.20.18.168", "104.20.19.168", "172.66.132.196", "172.66.140.62", "172.67.2.238"],
+        "api.e-hentai.org": ["104.20.18.168", "104.20.19.168", "172.66.132.196", "172.66.140.62", "172.67.2.238"],
+        "repo.e-hentai.org": ["104.20.18.168", "104.20.19.168", "172.67.2.238"],
+        "forums.e-hentai.org": ["172.66.132.196", "172.66.140.62"],
+        "upld.e-hentai.org": ["89.149.221.236", "95.211.208.236"],
+        "upload.e-hentai.org": ["89.149.221.236", "95.211.208.236"],
+        "ehgt.org": ["185.132.132.79", "62.112.8.152", "185.132.132.76"],
+        "gt0.ehgt.org": ["185.132.132.79", "62.112.8.152", "185.132.132.76"],
+        "gt1.ehgt.org": ["185.132.132.79", "62.112.8.152", "185.132.132.76"],
+        "gt2.ehgt.org": ["185.132.132.79", "62.112.8.152", "185.132.132.76"],
+        "gt3.ehgt.org": ["185.132.132.79", "62.112.8.152", "185.132.132.76"],
+        "raw.githubusercontent.com": ["151.101.0.133", "151.101.64.133", "151.101.128.133", "151.101.192.133"],
+        "exhentai.org": [
+            "178.175.128.251", "178.175.128.252", "178.175.128.253", "178.175.128.254",
+            "178.175.129.251", "178.175.129.252", "178.175.129.253", "178.175.129.254",
+            "178.175.132.19", "178.175.132.20", "178.175.132.21", "178.175.132.22",
+        ],
+        "s.exhentai.org": [
+            "178.175.129.253", "178.175.129.254", "178.175.128.253", "178.175.128.254",
+            "178.175.132.21", "178.175.132.22",
+        ],
+        "upld.exhentai.org": ["178.175.132.22", "178.175.129.254", "178.175.128.254"],
     ]
 
     /// 用户自定义 Hosts (优先于内置)
@@ -114,6 +141,16 @@ public final class EhDNS: @unchecked Sendable {
         return forceResolve(host: host)
     }
 
+    /// SXJ 裸连模式回退前挑选 IP：DoH 优先，失败回退内置 hosts
+    public func resolveForDirect(host: String) async -> [String] {
+        if AppSettings.shared.dnsOverHttps {
+            if let ips = try? await resolveViaDoH(host: host, provider: .aliDNS), !ips.isEmpty {
+                return ips
+            }
+        }
+        return forceResolve(host: host)
+    }
+
     /// 强制解析 — 无视 isEnabled 设置，直接从内置 Hosts 解析
     /// 用于: VPN 代理 503 回退时，绕过 HTTP 代理同时使用真实 IP (非 fake-ip)
     private static func isExHentaiHost(_ host: String) -> Bool {
@@ -127,6 +164,13 @@ public final class EhDNS: @unchecked Sendable {
         lock.unlock()
         if let ips = userIps, !ips.isEmpty {
             return ips.shuffled()  // 对齐 Android: Collections.shuffle()
+        }
+        // SXJ 裸连模式：使用 SXJ 的 hosts 表（含 ExHentai，忽略内置/ExH 子开关）
+        if AppSettings.shared.sxjDirectMode {
+            if let ips = Self.sxjHosts[host], !ips.isEmpty {
+                return ips.shuffled()
+            }
+            return []
         }
         // 回退到内置
         // ExHentai 的内置 IP 单独由 builtExHosts 控制 (对齐 Android 的两个独立开关):
@@ -211,6 +255,16 @@ public final class EhDNS: @unchecked Sendable {
         let ips = forceResolve(host: host)
         guard let ip = ips.first else { return request }  // 无内置 IP 则原样返回
 
+        return makeFrontedRequest(request, url: url, host: host, ip: ip)
+    }
+
+    /// 用指定的 IP 构造域名前置请求（供 DoH 解析出的 IP 使用）
+    public func forceDomainFronting(to request: URLRequest, ip: String) -> URLRequest {
+        guard let url = request.url, let host = url.host else { return request }
+        return makeFrontedRequest(request, url: url, host: host, ip: ip)
+    }
+
+    private func makeFrontedRequest(_ request: URLRequest, url: URL, host: String, ip: String) -> URLRequest {
         var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         components?.host = ip
 
@@ -238,6 +292,22 @@ public final class EhDNS: @unchecked Sendable {
         }
 
         return modifiedRequest
+    }
+
+    /// 主请求失败时是否值得尝试域名前置直连（与 EhAPI 的判断保持一致）
+    public static func shouldTryDirectFallback(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .cannotConnectToHost,
+             .cannotFindHost,
+             .dnsLookupFailed,
+             .timedOut,
+             .networkConnectionLost,
+             .secureConnectionFailed:
+            return true
+        default:
+            return false
+        }
     }
 }
 

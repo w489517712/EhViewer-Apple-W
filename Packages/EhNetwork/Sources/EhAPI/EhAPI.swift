@@ -218,7 +218,17 @@ public actor EhAPI {
         using fallbackSession: URLSession,
         originalError: Error
     ) async throws -> (Data, URLResponse) {
-        let frontedRequest = EhDNS.shared.forceDomainFronting(to: request)
+        var frontedRequest = EhDNS.shared.forceDomainFronting(to: request)
+
+        // SXJ 裸连模式 + DoH：优先用 DoH 解析出的 IP 构造前置请求
+        if AppSettings.shared.sxjDirectMode,
+           AppSettings.shared.dnsOverHttps,
+           let targetHost = request.url?.host {
+            let ips = await EhDNS.shared.resolveForDirect(host: targetHost)
+            if let ip = ips.first {
+                frontedRequest = EhDNS.shared.forceDomainFronting(to: request, ip: ip)
+            }
+        }
 
         // 如果没有内置 IP (forceDomainFronting 返回原始请求)，直接抛原始错误
         guard frontedRequest.url != request.url else {
