@@ -223,22 +223,17 @@ struct SettingsView: View {
                 HStack(spacing: 12) {
                     // 用户头像 (对齐 Android: 从论坛资料页获取)
                     if let avatarURL = vm.avatarURL {
-                        AsyncImage(url: avatarURL) { phase in
-                            switch phase {
-                            case .success(let image):
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 40, height: 40)
-                                    .clipShape(Circle())
-                            case .failure:
-                                Image(systemName: "person.circle.fill")
-                                    .font(.system(size: 36))
-                                    .foregroundStyle(Color.accentColor)
-                            default:
-                                ProgressView()
-                                    .frame(width: 40, height: 40)
-                            }
+                        CachedAsyncImage(url: avatarURL) { image in
+                            image
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 40, height: 40)
+                                .clipShape(Circle())
+                        } placeholder: {
+                            Image(systemName: "person.circle.fill")
+                                .font(.system(size: 36))
+                                .frame(width: 40, height: 40)
+                                .foregroundStyle(Color.accentColor)
                         }
                     } else {
                         Image(systemName: "person.circle.fill")
@@ -494,6 +489,24 @@ struct SettingsView: View {
                  + "裸连设置，挂梯子时请关闭。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            Toggle("E 站反代模式", isOn: $vm.reverseProxyEnabled)
+            if vm.reverseProxyEnabled {
+                HStack {
+                    Text("反代地址")
+                    TextField("https://xxx.netlify.app", text: $vm.reverseProxyBaseURL)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                }
+                Text("把 E-Hentai / ExHentai / 图床请求改走自建反代。开启后优先于 SXJ 裸连，不依赖节点。"
+                     + "登录（账号密码或网页登录）请先关闭反代模式；已有 Cookie 会自动带上。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             // 自定义 Hosts (对齐 Android HostsActivity)
             NavigationLink("自定义 Hosts") {
@@ -1613,6 +1626,12 @@ class SettingsViewModel {
     var sxjDirectMode: Bool = false {
         didSet { AppSettings.shared.sxjDirectMode = sxjDirectMode }
     }
+    var reverseProxyEnabled: Bool = false {
+        didSet { AppSettings.shared.reverseProxyEnabled = reverseProxyEnabled }
+    }
+    var reverseProxyBaseURL: String = "" {
+        didSet { AppSettings.shared.reverseProxyBaseURL = reverseProxyBaseURL }
+    }
     var preloadImage: Int = 5 {
         didSet { AppSettings.shared.preloadImage = preloadImage }
     }
@@ -1705,6 +1724,8 @@ class SettingsViewModel {
         dnsOverHttps = AppSettings.shared.dnsOverHttps
         builtInHosts = AppSettings.shared.builtInHosts
         sxjDirectMode = AppSettings.shared.sxjDirectMode
+        reverseProxyEnabled = AppSettings.shared.reverseProxyEnabled
+        reverseProxyBaseURL = AppSettings.shared.reverseProxyBaseURL
         preloadImage = AppSettings.shared.preloadImage
         keepScreenOn = AppSettings.shared.keepScreenOn
         multiThread = AppSettings.shared.multiThreadDownload
@@ -2212,6 +2233,8 @@ class SettingsViewModel {
         dnsOverHttps = AppSettings.shared.dnsOverHttps
         builtInHosts = AppSettings.shared.builtInHosts
         sxjDirectMode = AppSettings.shared.sxjDirectMode
+        reverseProxyEnabled = AppSettings.shared.reverseProxyEnabled
+        reverseProxyBaseURL = AppSettings.shared.reverseProxyBaseURL
         preloadImage = AppSettings.shared.preloadImage
         keepScreenOn = AppSettings.shared.keepScreenOn
         multiThread = AppSettings.shared.multiThreadDownload

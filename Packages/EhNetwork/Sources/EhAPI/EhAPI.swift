@@ -166,11 +166,14 @@ public actor EhAPI {
         // 全局 API 速率限制 — 防止 IP 封禁 (V-08)
         await EhRateLimiter.shared.waitApiSlot()
 
+        // E 站反代模式：改写到反代根地址，并把原域名 Cookie 手动带过去。
+        let outgoingRequest = EhReverseProxy.rewrite(request)
+
         do {
             return try await executeWithRetry(maxRetries: Self.maxRetries) {
-                try await self.session.data(for: request)
+                try await self.session.data(for: outgoingRequest)
             }
-        } catch let error where Self.shouldTryDirectFallback(error) {
+        } catch let error where !EhReverseProxy.isActive && Self.shouldTryDirectFallback(error) {
             // 主要路径失败 → 尝试域名前置直连 (对应 Android 内置 DNS)
             do {
                 return try await attemptDomainFronting(for: request, using: directSession, originalError: error)
@@ -199,11 +202,13 @@ public actor EhAPI {
         // 全局 API 速率限制 — 防止 IP 封禁 (V-08)
         await EhRateLimiter.shared.waitApiSlot()
 
+        let outgoingRequest = EhReverseProxy.rewrite(request)
+
         do {
             return try await executeWithRetry(maxRetries: Self.maxRetries) {
-                try await self.imageSession.data(for: request)
+                try await self.imageSession.data(for: outgoingRequest)
             }
-        } catch let error where Self.shouldTryDirectFallback(error) {
+        } catch let error where !EhReverseProxy.isActive && Self.shouldTryDirectFallback(error) {
             return try await attemptDomainFronting(for: request, using: directImageSession, originalError: error)
         }
     }

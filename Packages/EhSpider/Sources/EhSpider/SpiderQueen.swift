@@ -3,6 +3,7 @@ import EhModels
 import EhSettings
 import EhParser
 import EhDNS
+import EhAPI
 
 // MARK: - SpiderQueen (对应 Android SpiderQueen.java)
 // 画廊图片加载引擎核心，使用 Swift Actor 保证线程安全
@@ -50,12 +51,13 @@ public actor SpiderQueen {
     /// 在全局速率限制下发起网络请求 — 防止跨实例并发失控 (V-09)
     /// 所有 SpiderQueen 实例共享同一个 EhRateLimiter，全局最多 5 个并发图片请求
     private func rateLimitedData(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let outgoingRequest = EhReverseProxy.rewrite(request)
         await EhRateLimiter.shared.acquireImageSlot()
         do {
-            let result = try await sharedSession.data(for: request)
+            let result = try await sharedSession.data(for: outgoingRequest)
             await EhRateLimiter.shared.releaseImageSlot()
             return result
-        } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && EhDNS.shouldTryDirectFallback(urlError) {
+        } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && !EhReverseProxy.isActive && EhDNS.shouldTryDirectFallback(urlError) {
             await EhRateLimiter.shared.releaseImageSlot()
             return try await EhDirectSession.shared.data(for: request)
         } catch {

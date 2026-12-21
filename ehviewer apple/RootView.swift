@@ -329,6 +329,7 @@ struct RootView: View {
             request.httpMethod = "GET"
             request.setValue(EhRequestBuilder.userAgent, forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = 10
+            request = EhReverseProxy.rewrite(request)
 
             let config = URLSessionConfiguration.default
             config.httpCookieStorage = .shared

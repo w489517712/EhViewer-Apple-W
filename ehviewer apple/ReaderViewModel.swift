@@ -626,6 +626,7 @@ class ReaderViewModel {
             request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
                              forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = 15
+            request = EhReverseProxy.rewrite(request)
 
             let (data, _) = try await Self.session.data(for: request)
             let html = String(data: data, encoding: .utf8) ?? ""
@@ -802,6 +803,7 @@ class ReaderViewModel {
                                  forHTTPHeaderField: "User-Agent")
                 request.setValue(GalleryActionService.siteBaseURL, forHTTPHeaderField: "Referer")
                 request.timeoutInterval = 60
+                request = EhReverseProxy.rewrite(request)
 
                 // 使用 bytes(for:) 流式读取 + 手动进度追踪
                 // ⚠️ download(for:delegate:) 的 async 包装不转发 URLSessionDownloadDelegate 的

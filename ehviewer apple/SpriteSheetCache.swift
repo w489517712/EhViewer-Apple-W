@@ -17,6 +17,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import EhAPI
 
 #if canImport(UIKit)
 import UIKit
@@ -79,6 +80,7 @@ actor SpriteSheetCache {
             guard let url = URL(string: urlString) else { return nil }
             var request = URLRequest(url: url)
             request.timeoutInterval = 30
+            request = EhReverseProxy.rewrite(request)
 
             let data: Data
             if let cached = URLCache.shared.cachedResponse(for: request) {

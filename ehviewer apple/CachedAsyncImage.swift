@@ -177,7 +177,8 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         }
 
         // 2. URLCache 磁盘缓存 (直接检查, 避免网络请求)
-        let cacheRequest = URLRequest(url: url)
+        let cacheURL = EhReverseProxy.mappedURL(for: url) ?? url
+        let cacheRequest = URLRequest(url: cacheURL)
         if let cached = URLCache.shared.cachedResponse(for: cacheRequest),
            let img = await ThumbnailDecoder.decode(cached.data) {
             ThumbnailMemoryCache.shared.set(img, for: url)
@@ -193,7 +194,8 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 self.image = memCached
                 return
             }
-            let fbRequest = URLRequest(url: fallback)
+            let fbCacheURL = EhReverseProxy.mappedURL(for: fallback) ?? fallback
+            let fbRequest = URLRequest(url: fbCacheURL)
             if let cached = URLCache.shared.cachedResponse(for: fbRequest),
                let img = await ThumbnailDecoder.decode(cached.data) {
                 ThumbnailMemoryCache.shared.set(img, for: fallback)
@@ -233,10 +235,11 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             do {
                 var request = URLRequest(url: url, cachePolicy: .useProtocolCachePolicy)
                 request.setValue(referer, forHTTPHeaderField: "Referer")
+                request = EhReverseProxy.rewrite(request)
                 let dataAndResponse: (Data, URLResponse)
                 do {
                     dataAndResponse = try await ImageSessionProvider.shared.data(for: request)
-                } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && EhDNS.shouldTryDirectFallback(urlError) {
+                } catch let urlError as URLError where AppSettings.shared.sxjDirectMode && !EhReverseProxy.isActive && EhDNS.shouldTryDirectFallback(urlError) {
                     dataAndResponse = try await EhDirectSession.shared.data(for: request)
                 }
                 let (data, response) = dataAndResponse

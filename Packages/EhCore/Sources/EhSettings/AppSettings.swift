@@ -69,6 +69,23 @@ public final class AppSettings: @unchecked Sendable {
         set { _defaults.set(newValue, forKey: "sxj_direct_mode") }
     }
 
+    /// E 站反向代理模式：把所有 E-Hentai / ExHentai / 图床请求改写到自建反代。
+    /// 与 SXJ 裸连模式同时开启时，反代优先（见 EhReverseProxy）。
+    @ObservationIgnored
+    public var reverseProxyEnabled: Bool {
+        get { _defaults.bool(forKey: "reverse_proxy_enabled") }
+        set { _defaults.set(newValue, forKey: "reverse_proxy_enabled") }
+    }
+
+    /// 反代根地址（例如 https://xxxx.netlify.app），末尾不带路径。
+    @ObservationIgnored
+    public var reverseProxyBaseURL: String {
+        get { _defaults.string(forKey: "reverse_proxy_base_url") ?? Self.defaultReverseProxyBaseURL }
+        set { _defaults.set(newValue, forKey: "reverse_proxy_base_url") }
+    }
+
+    public static let defaultReverseProxyBaseURL = "https://voluble-bavarois-231799.netlify.app"
+
     // MARK: - 下载
     @ObservationIgnored
     public var multiThreadDownload: Int {
@@ -703,6 +720,8 @@ public final class AppSettings: @unchecked Sendable {
             "domain_fronting": false,   // iOS URLSession 域名前置不可靠，默认禁用
             "built_in_hosts": false,    // iOS URLSession 域名前置不可靠，默认禁用
             "sxj_direct_mode": false,
+            "reverse_proxy_enabled": false,
+            "reverse_proxy_base_url": Self.defaultReverseProxyBaseURL,
             "multi_thread_download": 3,
             "preload_image": 5,
             "download_timeout": 60,
