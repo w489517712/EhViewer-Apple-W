@@ -810,6 +810,11 @@ class ReaderViewModel {
                 //    didWriteData 回调，导致进度始终为 0 → 直接跳到 100%
                 // bytes(for:) 虽逐字节迭代，但配合 16KB 缓冲区按 chunk 更新进度，开销可控
                 let (asyncBytes, response) = try await Self.session.bytes(for: request)
+                if let httpResponse = response as? HTTPURLResponse,
+                   !(200...299).contains(httpResponse.statusCode) {
+                    debugLog("[Reader] Image HTTP \(httpResponse.statusCode) page \(index): \(url.absoluteString) (request: \(request.url?.absoluteString ?? "?"))")
+                    throw URLError(.badServerResponse)
+                }
                 let expectedLength = response.expectedContentLength > 0
                     ? response.expectedContentLength
                     : Int64(2_000_000) // 估算 ~2MB
@@ -872,12 +877,17 @@ class ReaderViewModel {
                     }
                     return
                 } else {
+                    let http = response as? HTTPURLResponse
+                    let status = http?.statusCode ?? -1
+                    let contentType = http?.value(forHTTPHeaderField: "Content-Type") ?? "?"
+                    let server = http?.value(forHTTPHeaderField: "Server") ?? "?"
+                    debugLog("[Reader] Image decode failed page \(index): status=\(status) ct=\(contentType) server=\(server) bytes=\(data.count) url=\(url.absoluteString) request=\(request.url?.absoluteString ?? "?")")
                     await MainActor.run {
-                        self.errorPages.insert(index)
-                        self.errorMessages[index] = "图片数据无效"
-                        self.downloadProgress.removeValue(forKey: index)
+                        _ = self.downloadProgress.removeValue(forKey: index)
                     }
-                    return
+                    // 非图片数据（如反代错误 JSON / 509 之外的空响应）走重试与换 H@H 节点，
+                    // 不要直接停在「图片数据无效」。
+                    throw URLError(.cannotDecodeRawData)
                 }
             } catch is CancellationError {
                 await MainActor.run { _ = self.downloadProgress.removeValue(forKey: index) }

@@ -39,8 +39,12 @@ public enum EhReverseProxy {
     }
 
     /// E-Hentai 域名到反代路径前缀的映射。非 E-Hentai 域名返回 nil。
-    private static func routePrefix(forHost host: String) -> String? {
+    ///
+    /// H@H 节点常常监听非 443 端口（如 `xxx.hath.network:8686`），端口必须
+    /// 一起放进反代路径，否则会连错节点/端口，拿到 502 而不是图片。
+    private static func routePrefix(forHost host: String, port: Int?) -> String? {
         let h = host.lowercased()
+        let portSuffix = port.map { ":\($0)" } ?? ""
         switch h {
         case "e-hentai.org", "www.e-hentai.org":
             return "/eh"
@@ -53,13 +57,14 @@ public enum EhReverseProxy {
         case "forums.e-hentai.org":
             return "/forums"
         case "ehgt.org":
-            return "/ehgt"
+            // 图片 CDN 一般没有端口；若遇到非默认端口，也走支持 host[:port] 的路由。
+            return portSuffix.isEmpty ? "/ehgt" : "/ehgth/ehgt.org" + portSuffix
         default:
             if h.hasSuffix(".ehgt.org") {
-                return "/ehgth/" + h
+                return "/ehgth/" + h + portSuffix
             }
             if h == "hath.network" || h.hasSuffix(".hath.network") {
-                return "/hath/" + h
+                return "/hath/" + h + portSuffix
             }
             return nil
         }
@@ -72,9 +77,9 @@ public enum EhReverseProxy {
     public static func mappedURL(for original: URL) -> URL? {
         guard AppSettings.shared.reverseProxyEnabled,
               let base = baseURL,
-              let host = original.host,
-              let prefix = routePrefix(forHost: host),
               let originalComponents = URLComponents(url: original, resolvingAgainstBaseURL: false),
+              let host = originalComponents.host?.lowercased(),
+              let prefix = routePrefix(forHost: host, port: originalComponents.port),
               var baseComponents = URLComponents(url: base, resolvingAgainstBaseURL: false)
         else { return nil }
 
